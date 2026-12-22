@@ -1,0 +1,1210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d1d">
+  <meta name="description" content="Stationary WebXR elemental combat for Meta Quest Browser.">
+  <title>Elemental Ward — WebXR Arena</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon-512.svg">
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --panel: rgba(8, 13, 30, .88);
+      --line: rgba(176, 205, 255, .18);
+      --muted: #9cacc9;
+      --text: #f3f5ff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #090d1d; }
+    body { color: var(--text); background: radial-gradient(ellipse at 50% 100%, #17234a 0, #090d1d 60%); }
+    a-scene { position: fixed; inset: 0; z-index: 0; }
+    .a-enter-vr { display: none !important; }
+
+    .topbar, .bottom-bar {
+      position: fixed;
+      z-index: 2;
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .topbar { top: max(14px, env(safe-area-inset-top)); }
+    .bottom-bar { bottom: max(14px, env(safe-area-inset-bottom)); align-items: flex-end; }
+    .brand, .readout, .status, .help {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, .24);
+      backdrop-filter: blur(12px);
+    }
+    .brand { padding: 10px 13px; border-radius: 12px; }
+    .brand strong { display: block; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+    .brand span { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .readout { display: flex; gap: 2px; padding: 7px; border-radius: 12px; }
+    .stat { min-width: 66px; padding: 2px 8px; text-align: center; }
+    .stat + .stat { border-left: 1px solid var(--line); }
+    .stat b { display: block; font-size: 17px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .stat span { color: var(--muted); font-size: 8px; letter-spacing: .12em; text-transform: uppercase; }
+    .status { max-width: min(390px, 52vw); padding: 9px 12px; border-radius: 11px; color: #d7e7ff; font-size: 11px; line-height: 1.45; }
+    .help { max-width: 55vw; padding: 8px 11px; border-radius: 11px; color: var(--muted); font-size: 10px; text-align: right; }
+    .reticle { position: fixed; z-index: 1; top: 50%; left: 50%; width: 7px; height: 7px; border: 1px solid rgba(220, 241, 255, .85); border-radius: 50%; box-shadow: 0 0 8px #80cfff; transform: translate(-50%, -50%); pointer-events: none; }
+
+    .intro, .endcard {
+      position: fixed;
+      z-index: 4;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: radial-gradient(ellipse at center, rgba(10, 16, 36, .52), rgba(6, 9, 20, .87));
+    }
+    .intro[hidden], .endcard[hidden] { display: none; }
+    .card {
+      width: min(570px, 100%);
+      border: 1px solid rgba(181, 207, 255, .22);
+      border-radius: 22px;
+      padding: clamp(22px, 5vw, 36px);
+      background: rgba(10, 15, 34, .96);
+      box-shadow: 0 25px 100px rgba(0, 0, 0, .5), 0 0 70px rgba(91, 126, 234, .12);
+      text-align: center;
+    }
+    .eyebrow { color: #aebfe5; font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 11px 0 9px; font-size: clamp(30px, 7vw, 44px); line-height: 1; letter-spacing: -.05em; }
+    .subtitle { max-width: 450px; margin: 0 auto; color: #b6c1dc; font-size: 13px; line-height: 1.55; }
+    .rules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 20px 0; text-align: left; }
+    .rule { padding: 9px 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.035); }
+    .rule b { display: block; margin-bottom: 3px; font-size: 11px; }
+    .rule span { color: var(--muted); font-size: 9px; line-height: 1.4; }
+    .fire { color: #ff765e; } .water { color: #57c8ff; } .earth { color: #c6a16b; } .air { color: #d3a9ff; }
+    .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; margin-top: 17px; }
+    button {
+      min-height: 44px;
+      border: 1px solid rgba(201, 230, 255, .36);
+      border-radius: 11px;
+      padding: 0 16px;
+      color: #07101f;
+      background: linear-gradient(135deg, #d6f1ff, #a5bfff);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .08em;
+      cursor: pointer;
+    }
+    button.secondary { color: #d4e4ff; background: rgba(255,255,255,.08); }
+    button:hover { filter: brightness(1.08); }
+    .footnote { margin: 16px 0 0; color: #8491ae; font-size: 9px; line-height: 1.5; }
+    @media (max-width: 540px) {
+      .brand { padding: 8px 10px; }
+      .brand strong { font-size: 10px; }
+      .brand span { font-size: 8px; }
+      .stat { min-width: 49px; padding-inline: 5px; }
+      .stat b { font-size: 15px; }
+      .stat span { font-size: 7px; }
+      .status { max-width: 48vw; font-size: 9px; }
+      .help { max-width: 48vw; font-size: 8px; }
+    }
+    @media (hover: none), (pointer: coarse) { .reticle { display: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <a-scene
+    id="arena"
+    renderer="colorManagement: true; antialias: false; physicallyCorrectLights: false; precision: mediump"
+    vr-mode-ui="enabled: true"
+    webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking, bounded-floor;"
+    arena-game>
+    <a-assets timeout="10000"></a-assets>
+    <a-sky color="#080b1b"></a-sky>
+    <a-entity light="type: ambient; color: #b7c8ff; intensity: 0.65"></a-entity>
+    <a-entity light="type: point; color: #6587ff; intensity: 1.5; distance: 18" position="0 5 -5"></a-entity>
+
+    <a-circle position="0 -0.02 0" rotation="-90 0 0" radius="10" color="#111831" material="shader: flat; roughness: 1"></a-circle>
+    <a-circle position="0 0 0" rotation="-90 0 0" radius="7.5" color="#172346" material="shader: flat; opacity: 0.6; transparent: true"></a-circle>
+    <a-torus position="0 0.025 0" rotation="-90 0 0" radius="7.45" radius-tubular="0.035" color="#6688f7" material="shader: flat"></a-torus>
+    <a-torus position="0 0.03 0" rotation="-90 0 0" radius="3.1" radius-tubular="0.025" color="#59d7e9" material="shader: flat"></a-torus>
+    <a-cylinder position="0 0.08 -5" radius="0.62" height="0.16" color="#293b68" material="shader: flat"></a-cylinder>
+    <a-octahedron position="0 0.53 -5" radius="0.32" color="#9bdfff" material="shader: flat"></a-octahedron>
+
+    <a-entity id="arena-objects"></a-entity>
+    <a-entity id="projectile-layer"></a-entity>
+    <a-entity id="enemy-layer"></a-entity>
+    <a-entity id="wall-layer"></a-entity>
+    <a-entity id="effect-layer"></a-entity>
+    <a-entity id="rune-hud" position="0 2.15 -2.8">
+      <a-box width="1.62" height="0.55" depth="0.07" color="#17213b" material="shader: flat; opacity: 0.92; transparent: true"></a-box>
+    </a-entity>
+    <a-entity id="player-camera" camera position="0 1.6 0" look-controls="enabled: true" wasd-controls="enabled: false"></a-entity>
+  </a-scene>
+
+  <header class="topbar" aria-label="Game status">
+    <div class="brand"><strong>Elemental Ward</strong><span>Stationary Quest arena</span></div>
+    <div class="readout">
+      <div class="stat"><b id="score">0</b><span>Combo</span></div>
+      <div class="stat"><b id="wave">—</b><span>Wave</span></div>
+      <div class="stat"><b id="health">100</b><span>Sanctuary</span></div>
+      <div class="stat"><b id="aura">FIRE / FIRE</b><span>Hand Aura</span></div>
+    </div>
+  </header>
+  <footer class="bottom-bar">
+    <div class="status" id="status" role="status" aria-live="polite">A quiet sanctuary. Enter when ready.</div>
+    <div class="help">VR: move your hands, not your feet. Desktop: 1–4 select · click / Space cast · mouse drag looks.</div>
+  </footer>
+  <div class="reticle" aria-hidden="true"></div>
+
+  <section class="intro" id="intro" aria-labelledby="title">
+    <div class="card">
+      <div class="eyebrow">Meta Quest Browser · WebXR · zero locomotion</div>
+      <h1 id="title">Elemental<br>Weaving</h1>
+      <p class="subtitle">Defend the sanctuary from a forward-facing 120° arc. Hand velocity and controller motion shape your attacks; no power menu or walking is needed.</p>
+      <div class="rules">
+        <div class="rule earth"><b>EARTH · pull & launch</b><span>Point down, pull up to raise stone; thrust to throw. Controllers: grip while pointing down.</span></div>
+        <div class="rule water"><b>WATER · sweep & lock</b><span>Sweep across either basin for water. A sharp downward lock makes an ice wall; trigger shatters it.</span></div>
+        <div class="rule fire"><b>FIRE · punch / stream</b><span>Punch with a fist or hold controller trigger while thrusting. Hold both hands forward for a stream.</span></div>
+        <div class="rule air"><b>AIR · sweep & deflect</b><span>Sweep an open palm sideways, or sweep with controller grip, to push acolytes and return shots.</span></div>
+      </div>
+      <div class="actions">
+        <button id="start" type="button">START DESKTOP</button>
+        <button class="secondary" id="start-vr" type="button">ENTER VR</button>
+      </div>
+      <p class="footnote">Comfort: stationary player, no snap-turn, no artificial camera motion. Audio is synthesized locally. Keys 1–4 select elements; mouse click or Space casts toward the reticle.</p>
+    </div>
+  </section>
+  <section class="endcard" id="endcard" aria-labelledby="end-title" hidden>
+    <div class="card">
+      <div class="eyebrow">The sanctuary rests</div>
+      <h1 id="end-title">Wave ended</h1>
+      <p id="final-score" class="subtitle">Combo score: 0</p>
+      <div class="actions"><button id="restart" type="button">DEFEND AGAIN</button></div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const COLORS = {
+        fire: '#ff684f',
+        water: '#49c9f3',
+        earth: '#c29a62',
+        air: '#c59cff',
+        ice: '#a7edff',
+        steam: '#d6e5f5',
+        mud: '#78593d',
+        lava: '#ff9a42'
+      };
+      const ELEMENTS = Object.keys(COLORS).slice(0, 4);
+      const COUNTERS = { fire: 'air', air: 'earth', earth: 'water', water: 'fire' };
+      const scene = document.getElementById('arena');
+      const projectileLayer = document.getElementById('projectile-layer');
+      const enemyLayer = document.getElementById('enemy-layer');
+      const wallLayer = document.getElementById('wall-layer');
+      const effectLayer = document.getElementById('effect-layer');
+      const arenaObjects = document.getElementById('arena-objects');
+      const status = document.getElementById('status');
+      const scoreLabel = document.getElementById('score');
+      const waveLabel = document.getElementById('wave');
+      const healthLabel = document.getElementById('health');
+      const auraLabel = document.getElementById('aura');
+      const intro = document.getElementById('intro');
+      const endcard = document.getElementById('endcard');
+      let selectedElement = 'fire';
+      let game = null;
+      let gameSystem = null;
+      let audioContext = null;
+
+      const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+      const setStatus = (message) => { status.textContent = message; };
+      const sourceIsHand = (data) => Boolean(data.source.hand);
+      const playTone = (frequency, duration = 0.12, type = 'sine') => {
+        if (!audioContext || audioContext.state !== 'running') return;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(50, frequency * 0.55), audioContext.currentTime + duration);
+        gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration + 0.02);
+      };
+
+      function ensureAudio() {
+        if (!audioContext) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) audioContext = new AudioContextClass();
+        }
+        if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+      }
+
+      function createEntity(parent, geometry, material, position, scale = null) {
+        const entity = document.createElement('a-entity');
+        entity.setAttribute('geometry', geometry);
+        entity.setAttribute('material', material);
+        if (position) entity.setAttribute('position', `${position.x} ${position.y} ${position.z}`);
+        if (scale) entity.setAttribute('scale', `${scale.x} ${scale.y} ${scale.z}`);
+        parent.appendChild(entity);
+        return entity;
+      }
+
+      function place(entity, position) {
+        if (entity.object3D) entity.object3D.position.copy(position);
+        else entity.setAttribute('position', `${position.x} ${position.y} ${position.z}`);
+      }
+
+      function distancePointSegment(point, start, end) {
+        const segment = end.clone().sub(start);
+        const lengthSq = segment.lengthSq();
+        if (!lengthSq) return point.distanceTo(start);
+        const t = THREE.MathUtils.clamp(point.clone().sub(start).dot(segment) / lengthSq, 0, 1);
+        return point.distanceTo(start.clone().addScaledVector(segment, t));
+      }
+
+      function startGame() {
+        if (!gameSystem) {
+          setStatus('The arena is still loading. Try again in a moment.');
+          return;
+        }
+        ensureAudio();
+        game = {
+          running: true,
+          wave: 1,
+          health: 100,
+          score: 0,
+          combo: 0,
+          enemies: [],
+          projectiles: [],
+          walls: [],
+          effects: [],
+          groundMarks: [],
+          destructibles: [],
+          queued: 4,
+          spawnIn: 1.5,
+          waveDelay: 0,
+          elapsed: 0,
+          aura: { left: 'fire', right: 'fire' },
+          fireStreamAt: 0,
+          hurtAt: -10
+        };
+        projectileLayer.replaceChildren();
+        enemyLayer.replaceChildren();
+        wallLayer.replaceChildren();
+        effectLayer.replaceChildren();
+        arenaObjects.replaceChildren();
+        gameSystem.handStates.clear();
+        gameSystem.buildDestructibles();
+        scoreLabel.textContent = '0';
+        waveLabel.textContent = '1';
+        healthLabel.textContent = '100';
+        auraLabel.textContent = 'FIRE / FIRE';
+        intro.hidden = true;
+        endcard.hidden = true;
+        setStatus('Wave 1. Read the telegraphs and weave a counter-element.');
+      }
+
+      function finishGame() {
+        if (!game || !game.running) return;
+        game.running = false;
+        document.getElementById('final-score').textContent = `Combo score: ${game.score} · waves held: ${game.wave}`;
+        endcard.hidden = false;
+        setStatus('The sanctuary is recovering.');
+      }
+
+      function setAura(hand, element) {
+        if (!game || !ELEMENTS.includes(element)) return;
+        game.aura[hand] = element;
+        auraLabel.textContent = `${game.aura.left.toUpperCase()} / ${game.aura.right.toUpperCase()}`;
+        if (gameSystem) gameSystem.hudDirty = true;
+      }
+
+      function updateScore(points, combo = false) {
+        if (!game) return;
+        game.score += points;
+        if (combo) game.combo += 1;
+        scoreLabel.textContent = String(game.score);
+        if (gameSystem) gameSystem.hudDirty = true;
+      }
+
+      function addEffect(kind, position, radius, duration) {
+        const color = COLORS[kind];
+        const horizontal = kind === 'mud' || kind === 'lava';
+        const entity = createEntity(
+          effectLayer,
+          horizontal ? `primitive: circle; radius: ${radius}` : `primitive: sphere; radius: ${radius}`,
+          `shader: flat; color: ${color}; transparent: true; opacity: ${kind === 'steam' ? 0.2 : 0.28}; side: double`,
+          position
+        );
+        if (horizontal) {
+          entity.setAttribute('rotation', '-90 0 0');
+          place(entity, v3(position.x, 0.055, position.z));
+        }
+        game.effects.push({ kind, entity, position: position.clone(), radius, time: duration, duration, applied: new Set() });
+      }
+
+      function spawnProjectile(kind, position, velocity, options = {}) {
+        if (game.projectiles.length >= 24) return null;
+        const owner = options.owner || 'player';
+        const earth = kind === 'earth';
+        const radius = options.radius || (earth ? 0.34 : kind === 'fire' ? 0.14 : 0.2);
+        const primitive = earth ? 'dodecahedron' : 'sphere';
+        const entity = createEntity(
+          projectileLayer,
+          `primitive: ${primitive}; radius: ${radius}`,
+          `shader: flat; color: ${COLORS[kind] || '#d8e6ff'}; emissive: ${COLORS[kind] || '#d8e6ff'}; emissiveIntensity: 0.22`,
+          position
+        );
+        entity.setAttribute('position', `${position.x} ${position.y} ${position.z}`);
+        game.projectiles.push({
+          kind,
+          owner,
+          entity,
+          position: position.clone(),
+          velocity: velocity.clone(),
+          radius,
+          age: 0,
+          gravity: earth ? 4.4 : kind === 'fire' ? 0.18 : 0.45,
+          carried: Boolean(options.carried),
+          dead: false,
+          damage: options.damage || 1
+        });
+        return game.projectiles[game.projectiles.length - 1];
+      }
+
+      function removeProjectile(projectile) {
+        if (!projectile || projectile.dead) return;
+        projectile.dead = true;
+        projectile.entity.remove();
+      }
+
+      function spawnEnemy(kind, boss = false) {
+        const angle = THREE.MathUtils.degToRad((Math.random() * 2 - 1) * 55);
+        const distance = 10.2 + Math.random() * 1.4;
+        const position = v3(Math.sin(angle) * distance, 0.9, -Math.cos(angle) * distance - 1.4);
+        const group = document.createElement('a-entity');
+        group.setAttribute('position', `${position.x} ${position.y} ${position.z}`);
+        group.setAttribute('scale', boss ? '1.55 1.55 1.55' : '1 1 1');
+        enemyLayer.appendChild(group);
+        const body = createEntity(group, 'primitive: cylinder; radius: 0.27; height: 0.8', `shader: flat; color: ${COLORS[kind]}`, v3(0, 0, 0));
+        const head = createEntity(group, 'primitive: sphere; radius: 0.22', `shader: flat; color: #e4d7c6`, v3(0, 0.62, 0));
+        const aura = createEntity(group, 'primitive: torus; radius: 0.47; radiusTubular: 0.025', `shader: flat; color: ${COLORS[kind]}; transparent: true; opacity: 0.4`, v3(0, 0.05, 0));
+        const telegraphHand = createEntity(group, 'primitive: sphere; radius: 0.12', `shader: flat; color: ${COLORS[kind]}; emissive: ${COLORS[kind]}; emissiveIntensity: 0.45`, v3(0.39, 0.1, 0));
+        aura.setAttribute('rotation', '-90 0 0');
+        aura.setAttribute('visible', false);
+        telegraphHand.setAttribute('visible', false);
+        if (boss) {
+          const crown = createEntity(group, 'primitive: torus; radius: 0.3; radiusTubular: 0.035', 'shader: flat; color: #fff1a8', v3(0, 1.02, 0));
+          crown.setAttribute('rotation', '-90 0 0');
+        }
+        game.enemies.push({
+          kind,
+          boss,
+          entity: group,
+          body,
+          head,
+          aura,
+          telegraphHand,
+          position,
+          hp: boss ? 14 : 3,
+          telegraph: 0,
+          attackIn: 1.5 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2,
+          dead: false
+        });
+      }
+
+      function spawnEnemyBolt(enemy) {
+        const origin = enemy.position.clone().add(v3(0, 0.45, 0));
+        const target = v3((Math.random() - 0.5) * 0.7, 1.1, -0.5);
+        const velocity = target.sub(origin).normalize().multiplyScalar(enemy.boss ? 3.2 : 2.6);
+        const kind = enemy.kind;
+        spawnProjectile(kind, origin, velocity, { owner: 'enemy', radius: enemy.boss ? 0.22 : 0.17, damage: enemy.boss ? 14 : 9 });
+        playTone(kind === 'fire' ? 190 : kind === 'water' ? 330 : kind === 'earth' ? 115 : 520, 0.18, 'triangle');
+      }
+
+      function damageEnemy(enemy, kind, damage = 1) {
+        if (!enemy || enemy.dead) return;
+        const counter = COUNTERS[kind] === enemy.kind;
+        const amount = damage * (counter ? 2 : 1);
+        enemy.hp -= amount;
+        enemy.body.setAttribute('material', 'color', counter ? '#ffffff' : COLORS[kind]);
+        enemy.body.setAttribute('scale', '1.12 1.12 1.12');
+        setTimeout(() => {
+          if (enemy.body && enemy.body.isConnected) enemy.body.setAttribute('scale', '1 1 1');
+        }, 90);
+        if (enemy.hp <= 0) {
+          enemy.dead = true;
+          enemy.entity.remove();
+          game.enemies = game.enemies.filter((entry) => entry !== enemy);
+          updateScore(counter ? (enemy.boss ? 500 : 160) : (enemy.boss ? 300 : 90), counter);
+          setStatus(counter ? `Counter-weave! ${enemy.kind} acolyte defeated.` : `${enemy.kind} acolyte defeated.`);
+          playTone(counter ? 660 : 430, 0.22, 'sine');
+        }
+      }
+
+      function counterProjectile(projectile, target) {
+        if (projectile.dead || target.dead) return;
+        const pair = new Set([projectile.kind, target.kind]);
+        if (pair.has('fire') && pair.has('water')) {
+          const center = projectile.position.clone().add(target.position).multiplyScalar(0.5);
+          removeProjectile(projectile);
+          removeProjectile(target);
+          addEffect('steam', center, 1.7, 3.2);
+          setStatus('Steam veil: nearby acolytes are slowed and obscured.');
+          playTone(270, 0.36, 'sawtooth');
+          updateScore(45, true);
+        } else if (pair.has('earth') && pair.has('water')) {
+          const center = projectile.position.clone().add(target.position).multiplyScalar(0.5);
+          removeProjectile(projectile);
+          removeProjectile(target);
+          addEffect('mud', center, 1.8, 4.5);
+          setStatus('Mud trap: approaching acolytes are rooted.');
+          playTone(145, 0.28, 'triangle');
+          updateScore(55, true);
+        } else if (pair.has('earth') && pair.has('fire')) {
+          const center = projectile.position.clone().add(target.position).multiplyScalar(0.5);
+          removeProjectile(projectile);
+          removeProjectile(target);
+          addEffect('lava', center, 1.9, 2.1);
+          game.enemies.slice().forEach((enemy) => {
+            if (enemy.position.distanceTo(center) < 2.2) damageEnemy(enemy, 'fire', 2);
+          });
+          setStatus('Lava burst: superheated stone splashes the front line.');
+          playTone(90, 0.4, 'sawtooth');
+          updateScore(80, true);
+        } else {
+          return false;
+        }
+        return true;
+      }
+
+      function groundImpact(projectile) {
+        const now = game.elapsed;
+        game.groundMarks = game.groundMarks.filter((mark) => mark.expires > now);
+        const partner = game.groundMarks.find((mark) => {
+          const pair = new Set([mark.kind, projectile.kind]);
+          const combo = (pair.has('fire') && pair.has('water')) ||
+            (pair.has('earth') && pair.has('water')) ||
+            (pair.has('earth') && pair.has('fire'));
+          return mark.kind !== projectile.kind && combo && mark.position.distanceTo(projectile.position) < 1.4;
+        });
+        if (partner) {
+          const center = partner.position.clone().add(projectile.position).multiplyScalar(0.5);
+          const pair = new Set([partner.kind, projectile.kind]);
+          if (pair.has('fire') && pair.has('water')) addEffect('steam', center, 1.7, 3.2);
+          else if (pair.has('earth') && pair.has('water')) addEffect('mud', center, 1.7, 4);
+          else {
+            addEffect('lava', center, 1.7, 2);
+            game.enemies.slice().forEach((enemy) => {
+              if (enemy.position.distanceTo(center) < 2) damageEnemy(enemy, 'fire', 2);
+            });
+          }
+          game.groundMarks = game.groundMarks.filter((mark) => mark !== partner);
+          updateScore(60, true);
+          setStatus('Ground reaction! Your elements combined on impact.');
+        } else {
+          game.groundMarks.push({ kind: projectile.kind, position: projectile.position.clone(), expires: now + 1.8 });
+        }
+      }
+
+      function makeIceWall(position) {
+        if (game.walls.length >= 2) {
+          const oldest = game.walls.shift();
+          oldest.entity.remove();
+        }
+        const wallPosition = v3(THREE.MathUtils.clamp(position.x, -1.35, 1.35), 1.05, -1.7);
+        const entity = createEntity(
+          wallLayer,
+          'primitive: box; width: 2.35; height: 1.85; depth: 0.2',
+          `shader: flat; color: ${COLORS.ice}; transparent: true; opacity: 0.58`,
+          wallPosition
+        );
+        game.walls.push({ entity, position: wallPosition, hp: 4, life: 11, width: 2.35, height: 1.85 });
+        addEffect('ice', wallPosition, 0.42, 0.45);
+        setStatus('Ice wall raised. It blocks incoming acolyte projectiles.');
+        playTone(560, 0.3, 'triangle');
+      }
+
+      function shatterIce(wall) {
+        if (!wall) return;
+        for (let i = 0; i < 5; i += 1) {
+          const angle = (i / 4 - 0.5) * 0.85;
+          spawnProjectile('water', wall.position.clone(), v3(Math.sin(angle) * 3.2, 1.3, -4.5), { radius: 0.09, damage: 1 });
+        }
+        wall.entity.remove();
+        game.walls = game.walls.filter((entry) => entry !== wall);
+        addEffect('ice', wall.position, 1.1, 0.5);
+        setStatus('Ice cover shattered into a fan of counter-shards.');
+        playTone(740, 0.24, 'sine');
+      }
+
+      function castDesktop() {
+        if (!game || !game.running) return;
+        const camera = document.getElementById('player-camera');
+        const origin = camera.object3D.getWorldPosition(v3());
+        const direction = camera.object3D.getWorldDirection(v3()).normalize();
+        spawnProjectile(selectedElement, origin.addScaledVector(direction, 0.45), direction.multiplyScalar(selectedElement === 'earth' ? 7 : 9), { damage: selectedElement === 'earth' ? 2 : 1 });
+        setStatus(`${selectedElement[0].toUpperCase()}${selectedElement.slice(1)} cast.`);
+        playTone(selectedElement === 'fire' ? 250 : selectedElement === 'water' ? 420 : selectedElement === 'earth' ? 120 : 600, 0.16, 'triangle');
+      }
+
+      function setDesktopElement(key) {
+        const index = Number(key) - 1;
+        if (Number.isInteger(index) && ELEMENTS[index]) {
+          selectedElement = ELEMENTS[index];
+          setAura('left', selectedElement);
+          setAura('right', selectedElement);
+          setStatus(`${selectedElement[0].toUpperCase()}${selectedElement.slice(1)} selected. Click or press Space to cast.`);
+        }
+      }
+
+      function addDestructible(type, position, geometry, color, hp, radius) {
+        const entity = createEntity(arenaObjects, geometry, `shader: flat; color: ${color}`, position);
+        const target = { type, entity, position: position.clone(), hp, maxHp: hp, radius };
+        game.destructibles.push(target);
+        return target;
+      }
+
+      AFRAME.registerComponent('arena-game', {
+        init() {
+          gameSystem = this;
+          this.handStates = new Map();
+          this.hudDirty = true;
+          this.hudClock = 0;
+          this.hudCanvas = document.createElement('canvas');
+          this.hudCanvas.width = 768;
+          this.hudCanvas.height = 256;
+          this.hudContext = this.hudCanvas.getContext('2d');
+          this.hudTexture = new THREE.CanvasTexture(this.hudCanvas);
+          this.hudTexture.colorSpace = THREE.SRGBColorSpace;
+          const plane = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.48, 0.48),
+            new THREE.MeshBasicMaterial({ map: this.hudTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+          );
+          plane.position.set(0, 0, 0.045);
+          const hudRoot = document.getElementById('rune-hud');
+          if (hudRoot.object3D) hudRoot.object3D.add(plane);
+          else hudRoot.addEventListener('loaded', () => hudRoot.object3D.add(plane), { once: true });
+          this.drawHUD();
+          this.buildDestructibles();
+          scene.addEventListener('enter-vr', () => {
+            const renderer = this.el.renderer;
+            if (renderer) renderer.setPixelRatio(1);
+          });
+          scene.addEventListener('renderstart', () => {
+            if (this.el.renderer) this.el.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+          }, { once: true });
+        },
+
+        buildDestructibles() {
+          if (!game) return;
+          const block = 'primitive: box; width: 1.15; height: 1.25; depth: 0.7';
+          const pillar = 'primitive: cylinder; radius: 0.38; height: 3.1';
+          addDestructible('cover', v3(-3.45, 0.62, -5.3), block, '#44506e', 4, 0.95);
+          addDestructible('cover', v3(3.45, 0.62, -5.3), block, '#44506e', 4, 0.95);
+          addDestructible('pillar', v3(-4.3, 1.55, -6.5), pillar, '#495574', 7, 0.72);
+          addDestructible('pillar', v3(4.3, 1.55, -6.5), pillar, '#495574', 7, 0.72);
+          addDestructible('cover', v3(-1.7, 0.5, -6.7), block, '#37435f', 3, 0.85);
+          addDestructible('cover', v3(1.7, 0.5, -6.7), block, '#37435f', 3, 0.85);
+          const leftPool = addDestructible('pool', v3(-1.1, 0.04, -0.65), 'primitive: circle; radius: 0.82', '#248cb0', 3, 0.82);
+          const rightPool = addDestructible('pool', v3(1.1, 0.04, -0.65), 'primitive: circle; radius: 0.82', '#248cb0', 3, 0.82);
+          [leftPool, rightPool].forEach((pool) => {
+            pool.entity.setAttribute('rotation', '-90 0 0');
+            pool.rim = createEntity(arenaObjects, 'primitive: torus; radius: 0.85; radiusTubular: 0.035', 'shader: flat; color: #69dcff', v3(pool.position.x, 0.06, pool.position.z));
+            pool.rim.setAttribute('rotation', '-90 0 0');
+          });
+        },
+
+        drawHUD() {
+          const ctx = this.hudContext;
+          ctx.clearRect(0, 0, 768, 256);
+          ctx.fillStyle = 'rgba(9, 16, 35, .9)';
+          ctx.strokeStyle = 'rgba(142, 194, 255, .75)';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.roundRect(5, 5, 758, 246, 30);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = '700 31px system-ui, sans-serif';
+          ctx.fillStyle = '#d9ecff';
+          ctx.fillText('SANCTUARY RUNE', 34, 52);
+          ctx.font = '700 40px system-ui, sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`WAVE ${game ? game.wave : 1}`, 34, 112);
+          ctx.fillStyle = game && game.health < 35 ? '#ff705e' : '#83e7c4';
+          ctx.fillText(`WARD ${game ? game.health : 100}%`, 278, 112);
+          ctx.fillStyle = '#edcaff';
+          ctx.fillText(`COMBO ${game ? game.score : 0}`, 542, 112);
+          ctx.font = '600 27px system-ui, sans-serif';
+          ctx.fillStyle = COLORS[game ? game.aura.left : 'fire'];
+          ctx.fillText(`L  ${game ? game.aura.left.toUpperCase() : 'FIRE'}`, 34, 190);
+          ctx.fillStyle = COLORS[game ? game.aura.right : 'fire'];
+          ctx.fillText(`R  ${game ? game.aura.right.toUpperCase() : 'FIRE'}`, 392, 190);
+          this.hudTexture.needsUpdate = true;
+          this.hudDirty = false;
+        },
+
+        jointPosition(frame, hand, name, referenceSpace) {
+          const joint = hand.get(name);
+          if (!joint) return null;
+          const pose = frame.getJointPose(joint, referenceSpace);
+          if (!pose) return null;
+          const p = pose.transform.position;
+          return v3(p.x, p.y, p.z);
+        },
+
+        sampleSource(source, frame, referenceSpace, dt, time) {
+          const handName = source.handedness === 'right' ? 'right' : 'left';
+          const state = this.handStates.get(handName) || { last: null, pull: null, carried: null, water: null, lastFire: -10, lastAir: -10, lastWhip: -10 };
+          let position = null;
+          let direction = v3(0, 0, -1);
+          let handData = null;
+          let indexExtended = false;
+          let fingersOpen = false;
+          let fist = false;
+          let pinch = false;
+
+          if (source.hand) {
+            const wrist = this.jointPosition(frame, source.hand, 'wrist', referenceSpace);
+            const index = this.jointPosition(frame, source.hand, 'index-finger-tip', referenceSpace);
+            const thumb = this.jointPosition(frame, source.hand, 'thumb-tip', referenceSpace);
+            position = wrist || index;
+            if (wrist && index) {
+              direction = index.clone().sub(wrist).normalize();
+              handData = { wrist, index, thumb };
+            }
+            const extended = ['index', 'middle', 'ring', 'pinky'].map((name) => {
+              const tip = this.jointPosition(frame, source.hand, `${name}-finger-tip`, referenceSpace);
+              const base = this.jointPosition(frame, source.hand, `${name}-finger-metacarpal`, referenceSpace);
+              if (!tip || !base) return null;
+              return tip.distanceTo(base) > (name === 'pinky' ? 0.055 : 0.07);
+            });
+            indexExtended = extended[0];
+            fingersOpen = extended.every(Boolean);
+            fist = extended.every((value) => value === false);
+            pinch = Boolean(thumb && index && thumb.distanceTo(index) < 0.045);
+          } else {
+            const space = source.gripSpace || source.targetRaySpace;
+            const pose = space && frame.getPose(space, referenceSpace);
+            if (pose) {
+              const p = pose.transform.position;
+              position = v3(p.x, p.y, p.z);
+              const q = pose.transform.orientation;
+              direction = v3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).normalize();
+            }
+          }
+          if (!position) return null;
+
+          const gamepad = source.gamepad;
+          const trigger = Boolean(gamepad && gamepad.buttons[0] && gamepad.buttons[0].pressed);
+          const grip = Boolean(gamepad && gamepad.buttons[1] && gamepad.buttons[1].pressed);
+          const previous = state.last;
+          const velocity = previous && dt > 0 ? position.clone().sub(previous).divideScalar(dt) : v3();
+          const speed = velocity.length();
+          const downPoint = source.hand ? indexExtended && direction.y < -0.5 : direction.y < -0.55;
+          const forwardPunch = velocity.dot(direction) > 1.05;
+          const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+          const triggerPressed = trigger && !state.trigger;
+          const gripPressed = grip && !state.grip;
+          const data = {
+            hand: handName,
+            state,
+            source,
+            position,
+            previousPosition: previous ? previous.clone() : position.clone(),
+            direction,
+            velocity,
+            speed,
+            horizontalSpeed,
+            downPoint,
+            indexExtended,
+            fingersOpen,
+            fist,
+            pinch,
+            trigger,
+            grip,
+            triggerPressed,
+            gripPressed,
+            forwardPunch,
+            handData
+          };
+          state.last = position.clone();
+          state.trigger = trigger;
+          state.grip = grip;
+          state.time = time;
+          this.handStates.set(handName, state);
+          return data;
+        },
+
+        summonWater(data) {
+          const state = data.state;
+          const waterPosition = data.position.clone();
+          const orb = createEntity(
+            effectLayer,
+            'primitive: sphere; radius: 0.25',
+            `shader: flat; color: ${COLORS.water}; transparent: true; opacity: 0.82`,
+            waterPosition
+          );
+          state.water = { entity: orb, position: waterPosition, time: 0 };
+          setAura(data.hand, 'water');
+          setStatus('Water gathered. Lock downward to raise ice; trigger to shatter.');
+          playTone(430, 0.2, 'sine');
+        },
+
+        useWater(data, dt) {
+          const pos = data.position;
+          const previous = data.previousPosition;
+          const previousFloor = v3(previous.x, 0, previous.z);
+          const currentFloor = v3(pos.x, 0, pos.z);
+          const nearBasin = game.destructibles.some((pool) =>
+            pool.type === 'pool' && pos.y < 1.7 && distancePointSegment(pool.position, previousFloor, currentFloor) < pool.radius + 0.12
+          );
+          const state = data.state;
+          if (nearBasin && !state.water) this.summonWater(data);
+          if (state.water) {
+            state.water.time += dt;
+            state.water.position.copy(pos).add(v3(0, 0.15, 0));
+            place(state.water.entity, state.water.position);
+            if (state.water.time > 0.1 && data.velocity.y < -0.82) {
+              const frozenAt = state.water.position.clone();
+              state.water.entity.remove();
+              state.water = null;
+              makeIceWall(frozenAt);
+              setAura(data.hand, 'water');
+            } else if (data.triggerPressed || data.pinch) {
+              const origin = state.water.position.clone();
+              state.water.entity.remove();
+              state.water = null;
+              for (let i = 0; i < 5; i += 1) {
+                const fan = v3((i - 2) * 0.7, 0.3 + Math.random() * 0.45, -5).normalize().multiplyScalar(5);
+                spawnProjectile('water', origin, fan, { radius: 0.09, damage: 1 });
+              }
+              setStatus('Water shattered into five ice shards.');
+              playTone(700, 0.23, 'triangle');
+            } else if (state.water.time > 4) {
+              state.water.entity.remove();
+              state.water = null;
+            }
+          }
+          if (nearBasin && data.horizontalSpeed > 0.75 && game.elapsed - state.lastWhip > 0.5) {
+            state.lastWhip = game.elapsed;
+            this.waterWhip(previous, pos);
+          }
+        },
+
+        waterWhip(start, end) {
+          const midpoint = start.clone().add(end).multiplyScalar(0.5);
+          const length = Math.max(0.7, start.distanceTo(end));
+          const whip = createEntity(effectLayer, `primitive: cylinder; radius: 0.045; height: ${length}`, `shader: flat; color: ${COLORS.water}; transparent: true; opacity: 0.82`, midpoint);
+          const orientation = new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), end.clone().sub(start).normalize());
+          const rotation = new THREE.Euler().setFromQuaternion(orientation);
+          whip.setAttribute('rotation', `${THREE.MathUtils.radToDeg(rotation.x)} ${THREE.MathUtils.radToDeg(rotation.y)} ${THREE.MathUtils.radToDeg(rotation.z)}`);
+          setTimeout(() => whip.remove(), 220);
+          game.enemies.slice().forEach((enemy) => {
+            if (distancePointSegment(enemy.position, start, end) < 0.9) damageEnemy(enemy, 'water', 1);
+          });
+          setAura(start.x < 0 ? 'left' : 'right', 'water');
+          updateScore(10);
+        },
+
+        useEarth(data) {
+          const state = data.state;
+          let lifted = false;
+          if (!state.carried && data.downPoint && (data.grip || sourceIsHand(data))) {
+            if (!state.pull) state.pull = { y: data.position.y, x: data.position.x, z: data.position.z, started: game.elapsed };
+          }
+          if (state.pull && game.elapsed - state.pull.started > 1.6) state.pull = null;
+          if (state.pull && data.position.y - state.pull.y > 0.2) {
+            const pull = state.pull;
+            const floorPosition = v3(pull.x, 0.14, pull.z);
+            state.carried = spawnProjectile('earth', floorPosition, v3(), { carried: true, radius: 0.32 });
+            lifted = Boolean(state.carried);
+            if (state.carried) {
+              state.liftStart = game.elapsed;
+              state.liftFrom = floorPosition;
+              state.liftTo = data.position.clone().add(v3(0, 0.1, -0.18));
+            }
+            state.pull = null;
+            setAura(data.hand, 'earth');
+            setStatus('Stone torn from the arena. Thrust your hand to launch it.');
+            playTone(115, 0.28, 'triangle');
+          }
+          if (state.carried) {
+            if (state.liftStart !== null && state.liftStart !== undefined) {
+              const progress = THREE.MathUtils.clamp((game.elapsed - state.liftStart) / 0.28, 0, 1);
+              state.carried.position.lerpVectors(state.liftFrom, state.liftTo, progress);
+              if (progress === 1) state.liftStart = null;
+            } else {
+              state.carried.position.copy(data.position).add(v3(0, 0.1, -0.18));
+            }
+            place(state.carried.entity, state.carried.position);
+            if (!lifted && state.liftStart == null && (data.forwardPunch || data.speed > 1.7)) {
+              const velocity = data.velocity.clone().multiplyScalar(1.15);
+              if (velocity.length() < 3) velocity.copy(data.direction).multiplyScalar(7);
+              state.carried.velocity.copy(velocity);
+              state.carried.carried = false;
+              state.carried = null;
+              setStatus('Boulder launched. It falls and collides with targets.');
+              playTone(120, 0.18, 'sawtooth');
+            }
+          }
+        },
+
+        useFire(data) {
+          const isPunch = data.forwardPunch && (data.fist || data.trigger || data.grip);
+          if ((isPunch || data.triggerPressed) && game.elapsed - data.state.lastFire > 0.32) {
+            data.state.lastFire = game.elapsed;
+            const direction = data.direction.clone();
+            const velocity = isPunch && data.speed > 1 ? data.velocity.clone().multiplyScalar(1.15) : direction.multiplyScalar(8.5);
+            if (velocity.length() < 5) velocity.copy(data.direction).multiplyScalar(8.5);
+            spawnProjectile('fire', data.position.clone().addScaledVector(data.direction, 0.25), velocity, { damage: 1 });
+            setAura(data.hand, 'fire');
+            setStatus('Fireball cast.');
+            playTone(260, 0.13, 'sawtooth');
+          }
+        },
+
+        useAir(data) {
+          const sweeping = Math.abs(data.velocity.x) > 0.62 && data.horizontalSpeed > 0.68;
+          const openGesture = data.fingersOpen || data.grip;
+          if (!sweeping || !openGesture || game.elapsed - data.state.lastAir < 0.7) return;
+          data.state.lastAir = game.elapsed;
+          const direction = Math.sign(data.velocity.x) || 1;
+          const center = data.position.clone();
+          const gust = createEntity(effectLayer, 'primitive: torus; radius: 1.3; radiusTubular: 0.045', `shader: flat; color: ${COLORS.air}; transparent: true; opacity: 0.8`, center);
+          gust.setAttribute('rotation', '0 90 0');
+          setTimeout(() => gust.remove(), 360);
+          game.enemies.forEach((enemy) => {
+            if (enemy.position.distanceTo(center) < 4.1) {
+              enemy.position.x += direction * 1.8;
+              enemy.position.z -= 1.1;
+              place(enemy.entity, enemy.position);
+            }
+          });
+          game.projectiles.forEach((projectile) => {
+            if (projectile.owner === 'enemy' && projectile.position.distanceTo(center) < 4.5) {
+              projectile.owner = 'player';
+              projectile.kind = 'air';
+              projectile.velocity.negate().multiplyScalar(1.25);
+              projectile.damage = 2;
+              projectile.entity.setAttribute('material', 'color', COLORS.air);
+            }
+          });
+          setAura(data.hand, 'air');
+          setStatus('Air gust deflects incoming shots and pushes acolytes back.');
+          playTone(580, 0.22, 'sine');
+          updateScore(20, true);
+        },
+
+        processInput(inputs, dt) {
+          inputs.forEach((data) => {
+            this.useWater(data, dt);
+            this.useEarth(data);
+            this.useFire(data);
+            this.useAir(data);
+          });
+
+          if (inputs.length >= 2) {
+            const [left, right] = inputs;
+            const leftForward = left.position.z < -0.35;
+            const rightForward = right.position.z < -0.35;
+            const bothReady = (left.trigger && right.trigger) || (left.fingersOpen && right.fingersOpen);
+            if (leftForward && rightForward && bothReady && game.elapsed > game.fireStreamAt) {
+              game.fireStreamAt = game.elapsed + 0.18;
+              [left, right].forEach((hand) => {
+                spawnProjectile('fire', hand.position.clone(), hand.direction.clone().multiplyScalar(6.7), { radius: 0.1 });
+                setAura(hand.hand, 'fire');
+              });
+              setStatus('Twin-hand fire stream.');
+              playTone(215, 0.08, 'sawtooth');
+            }
+          }
+        },
+
+        handleXR(dt, time) {
+          const xr = this.el.renderer && this.el.renderer.xr;
+          const frame = xr && xr.getFrame();
+          const session = xr && xr.getSession();
+          const reference = xr && xr.getReferenceSpace();
+          if (!frame || !session || !reference) return;
+          const inputs = [];
+          for (const source of session.inputSources) {
+            const data = this.sampleSource(source, frame, reference, dt, time);
+            if (data) inputs.push(data);
+          }
+          if (inputs.length) this.processInput(inputs, dt);
+        },
+
+        updateEnemies(dt) {
+          game.enemies.slice().forEach((enemy) => {
+            const toward = v3(-enemy.position.x, 0, -2.1 - enemy.position.z);
+            const dist = toward.length();
+            const rooted = game.effects.some((effect) => effect.kind === 'mud' && effect.position.distanceTo(enemy.position) < effect.radius);
+            const slowed = game.effects.some((effect) => effect.kind === 'steam' && effect.position.distanceTo(enemy.position) < effect.radius);
+            const movement = rooted ? 0 : slowed ? 0.42 : 1;
+            if (dist > 0.001) enemy.position.addScaledVector(toward.normalize(), (enemy.boss ? 0.09 : 0.13) * movement * dt);
+            enemy.position.y = 0.9 + Math.sin(game.elapsed * 1.4 + enemy.phase) * 0.045;
+            place(enemy.entity, enemy.position);
+            if (enemy.entity.object3D) enemy.entity.object3D.rotation.y += dt * 0.12;
+            if (enemy.telegraph > 0) {
+              const inSteam = game.effects.some((effect) => effect.kind === 'steam' && effect.position.distanceTo(enemy.position) < effect.radius);
+              enemy.telegraph -= dt * (inSteam ? 0.45 : 1);
+              if (enemy.aura.object3D) enemy.aura.object3D.visible = true;
+              if (enemy.telegraphHand.object3D) enemy.telegraphHand.object3D.visible = true;
+              if (enemy.telegraph <= 0) {
+                if (enemy.aura.object3D) enemy.aura.object3D.visible = false;
+                if (enemy.telegraphHand.object3D) enemy.telegraphHand.object3D.visible = false;
+                if (inSteam) setStatus('Steam blinds the acolyte and cancels its attack.');
+                else spawnEnemyBolt(enemy);
+                enemy.attackIn = enemy.boss ? 2.4 : 3.4;
+              }
+            } else {
+              enemy.attackIn -= dt;
+              if (enemy.attackIn <= 0) {
+                enemy.telegraph = enemy.boss ? 0.95 : 1.2;
+                setStatus(`${enemy.kind} acolyte telegraphs an attack. Raise ice or sweep air.`);
+              }
+            }
+            if (enemy.position.distanceTo(v3(0, 0.8, -0.3)) < 1.15 && game.elapsed - game.hurtAt > 0.9) {
+              game.hurtAt = game.elapsed;
+              game.health = Math.max(0, game.health - (enemy.boss ? 16 : 9));
+              healthLabel.textContent = String(game.health);
+              this.hudDirty = true;
+              enemy.dead = true;
+              enemy.entity.remove();
+              game.enemies = game.enemies.filter((entry) => entry !== enemy);
+              setStatus('An acolyte reached the sanctuary ring.');
+              playTone(85, 0.28, 'sawtooth');
+              if (game.health <= 0) finishGame();
+            }
+          });
+        },
+
+        updateProjectiles(dt) {
+          game.projectiles.forEach((projectile) => {
+            if (projectile.dead || projectile.carried) return;
+            projectile.age += dt;
+            projectile.velocity.y -= projectile.gravity * dt;
+            projectile.position.addScaledVector(projectile.velocity, dt);
+            place(projectile.entity, projectile.position);
+            if (projectile.age > 7 || Math.abs(projectile.position.x) > 18 || projectile.position.z > 3 || projectile.position.z < -24) {
+              removeProjectile(projectile);
+            } else if (projectile.position.y < 0.08) {
+              if (projectile.kind === 'earth' && projectile.velocity.y < -1.1 && projectile.age < 3) {
+                projectile.position.y = 0.1;
+                projectile.velocity.y *= -0.38;
+                projectile.velocity.x *= 0.82;
+                projectile.velocity.z *= 0.82;
+                place(projectile.entity, projectile.position);
+              } else {
+                if (projectile.owner === 'player') groundImpact(projectile);
+                removeProjectile(projectile);
+              }
+            }
+          });
+          game.projectiles = game.projectiles.filter((projectile) => !projectile.dead);
+        },
+
+        hitWall(projectile, wall) {
+          const half = wall.width / 2;
+          const vertical = wall.height / 2;
+          return Math.abs(projectile.position.x - wall.position.x) < half + projectile.radius &&
+            Math.abs(projectile.position.y - wall.position.y) < vertical + projectile.radius &&
+            Math.abs(projectile.position.z - wall.position.z) < 0.28 + projectile.radius;
+        },
+
+        updateCollisions() {
+          const projectiles = game.projectiles;
+          for (let i = 0; i < projectiles.length; i += 1) {
+            const current = projectiles[i];
+            if (current.dead || current.carried) continue;
+
+            for (let j = i + 1; j < projectiles.length; j += 1) {
+              const other = projectiles[j];
+              if (other.dead || other.carried || current.owner !== other.owner) continue;
+              if (current.position.distanceTo(other.position) < current.radius + other.radius + 0.16) {
+                if (counterProjectile(current, other)) break;
+              }
+            }
+            if (current.dead) continue;
+
+            if (current.owner === 'enemy') {
+              const wall = game.walls.find((entry) => this.hitWall(current, entry));
+              if (wall) {
+                wall.hp -= 1;
+                removeProjectile(current);
+                if (wall.hp <= 0) shatterIce(wall);
+                continue;
+              }
+              if (current.position.distanceTo(v3(0, 0.9, -0.15)) < 0.8) {
+                game.health = Math.max(0, game.health - current.damage);
+                healthLabel.textContent = String(game.health);
+                this.hudDirty = true;
+                removeProjectile(current);
+                setStatus('A projectile struck the sanctuary. Deflect or block the next telegraph.');
+                if (!game.health) finishGame();
+              }
+              continue;
+            }
+
+            for (const enemy of game.enemies.slice()) {
+              if (current.position.distanceTo(enemy.position) < current.radius + (enemy.boss ? 0.85 : 0.62)) {
+                damageEnemy(enemy, current.kind, current.damage);
+                removeProjectile(current);
+                break;
+              }
+            }
+            if (current.dead) continue;
+            const target = game.destructibles.find((item) => {
+              if (item.type === 'pool') {
+                return current.position.y < 1.5 &&
+                  Math.hypot(current.position.x - item.position.x, current.position.z - item.position.z) < item.radius + current.radius;
+              }
+              return current.position.distanceTo(item.position) < item.radius + current.radius;
+            });
+            if (target) {
+              target.hp -= current.kind === 'earth' ? 2 : 1;
+              const changedColor = target.type === 'pool'
+                ? (current.kind === 'fire' ? '#f28453' : current.kind === 'earth' ? '#846443' : '#b4efff')
+                : (current.kind === 'fire' ? '#3d2021' : current.kind === 'water' ? '#80ddf5' : '#9d8060');
+              target.entity.setAttribute('material', 'color', changedColor);
+              if (target.type === 'pool') {
+                if (current.kind === 'fire') addEffect('steam', target.position, 1.1, 2.4);
+                else if (current.kind === 'earth') addEffect('mud', target.position, 1.2, 3.2);
+                else addEffect('ice', target.position, 0.75, 0.45);
+              }
+              if (target.hp <= 0) {
+                target.entity.remove();
+                if (target.rim) target.rim.remove();
+                game.destructibles = game.destructibles.filter((entry) => entry !== target);
+                updateScore(20);
+                addEffect(current.kind === 'fire' ? 'lava' : 'ice', target.position, 0.55, 0.45);
+              }
+              removeProjectile(current);
+            }
+          }
+          for (let i = 0; i < game.projectiles.length; i += 1) {
+            const a = game.projectiles[i];
+            if (a.dead || a.owner !== 'enemy') continue;
+            for (let j = i + 1; j < game.projectiles.length; j += 1) {
+              const b = game.projectiles[j];
+              if (b.dead || b.owner !== 'player') continue;
+              if (a.position.distanceTo(b.position) < a.radius + b.radius + 0.12) {
+                if (counterProjectile(a, b)) break;
+              }
+            }
+          }
+          game.projectiles = game.projectiles.filter((projectile) => !projectile.dead);
+        },
+
+        updateEffects(dt) {
+          game.effects.forEach((effect) => {
+            effect.time -= dt;
+            if (effect.kind === 'steam' && effect.entity.object3D) {
+              const expansion = 0.65 + (1 - effect.time / effect.duration) * 0.55;
+              effect.entity.object3D.scale.setScalar(expansion);
+            }
+            if (effect.time <= 0) effect.entity.remove();
+          });
+          game.effects = game.effects.filter((effect) => effect.time > 0);
+          game.walls.forEach((wall) => {
+            wall.life -= dt;
+            if (wall.life <= 0) shatterIce(wall);
+          });
+          game.groundMarks = game.groundMarks.filter((mark) => mark.expires > game.elapsed);
+        },
+
+        tick(time, delta) {
+          if (!game || !game.running) return;
+          const dt = Math.min(delta / 1000, 0.045);
+          game.elapsed += dt;
+          game.spawnIn -= dt;
+
+          if (game.queued > 0 && game.spawnIn <= 0 && game.enemies.length < 6) {
+            const kind = ELEMENTS[(game.wave + 3 - game.queued) % ELEMENTS.length];
+            const isBoss = game.wave % 3 === 0 && game.queued === game.wave + 3;
+            spawnEnemy(kind, isBoss);
+            game.queued -= 1;
+            game.spawnIn = 1.9;
+          }
+          this.handleXR(dt, time);
+          this.updateEnemies(dt);
+          this.updateProjectiles(dt);
+          this.updateCollisions();
+          this.updateEffects(dt);
+          if (!game.running) return;
+
+          if (game.queued === 0 && game.enemies.length === 0) {
+            game.waveDelay += dt;
+            if (game.waveDelay > 3.5) {
+              game.wave += 1;
+              game.queued = Math.min(3 + game.wave, 7);
+              game.waveDelay = 0;
+              game.spawnIn = 0.45;
+              waveLabel.textContent = String(game.wave);
+              this.hudDirty = true;
+              setStatus(game.wave % 3 === 0 ? `Wave ${game.wave}: a boss acolyte approaches.` : `Wave ${game.wave}. The sanctuary remains still.`);
+              playTone(350, 0.3, 'sine');
+            }
+          }
+          this.hudClock += dt;
+          if (this.hudDirty && this.hudClock > 0.18) {
+            this.drawHUD();
+            this.hudClock = 0;
+          }
+        }
+      });
+
+      document.getElementById('start').addEventListener('click', startGame);
+      document.getElementById('restart').addEventListener('click', startGame);
+      document.getElementById('start-vr').addEventListener('click', async () => {
+        startGame();
+        try {
+          await scene.enterVR();
+        } catch (error) {
+          console.error('Immersive VR session failed:', error);
+          setStatus('VR could not start. Open this page over HTTPS in Quest Browser, or use desktop controls.');
+        }
+      });
+      document.addEventListener('keydown', (event) => {
+        if (['1', '2', '3', '4'].includes(event.key)) setDesktopElement(event.key);
+        if (event.code === 'Space' && !event.repeat) {
+          event.preventDefault();
+          ensureAudio();
+          castDesktop();
+        }
+      });
+      scene.addEventListener('loaded', () => {
+        const camera = document.getElementById('player-camera');
+        const canvas = scene.canvas;
+        if (canvas) {
+          canvas.addEventListener('pointerdown', (event) => {
+            if (!game || !game.running || scene.is('vr-mode')) return;
+            if (event.target.closest('button')) return;
+            ensureAudio();
+            castDesktop();
+          });
+        }
+        camera.setAttribute('wasd-controls', 'enabled: false');
+      }, { once: true });
+
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch((error) => {
+            console.error('Service worker registration failed:', error);
+          });
+        }, { once: true });
+      }
+    })();
+  </script>
+</body>
+</html>
